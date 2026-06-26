@@ -1,0 +1,110 @@
+{
+  "name": "2 - Meeting AI · Translate & Summarize",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "summarize",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "d4444444-4444-4444-8444-444444444444",
+      "name": "Webhook - Receive Transcript",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "meeting-ai-summarize"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$env.GROQ_API_KEY}}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: \"llama-3.3-70b-versatile\", temperature: 0.3, response_format: { type: \"json_object\" }, messages: [ { role: \"system\", content: \"You are an expert meeting assistant. Reply with strict, valid JSON only.\" }, { role: \"user\", content: \"Transcript:\\n\" + $json.body.transcript + \"\\n\\nReturn ONLY a JSON object with exactly these keys: translation, summary, actionItems. Write all values in \" + ($json.body.languageName || \"English\") + \". translation = the full transcript translated; summary = a clear 4-8 sentence summary of key points and decisions; actionItems = an array of short action item strings (empty array if none).\" } ] }) }}",
+        "options": {}
+      },
+      "id": "e5555555-5555-4555-8555-555555555555",
+      "name": "Groq LLM - Translate & Summarize",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [560, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const content = $json.choices?.[0]?.message?.content || '{}';\nlet parsed;\ntry {\n  parsed = JSON.parse(content);\n} catch (e) {\n  const m = content.match(/\\{[\\s\\S]*\\}/);\n  parsed = m ? JSON.parse(m[0]) : { summary: content };\n}\nreturn [\n  {\n    json: {\n      translation: (parsed.translation || '').toString(),\n      summary: (parsed.summary || '').toString(),\n      actionItems: Array.isArray(parsed.actionItems)\n        ? parsed.actionItems.map((x) => String(x))\n        : [],\n    },\n  },\n];"
+      },
+      "id": "f6666666-6666-4666-8666-666666666666",
+      "name": "Parse JSON Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [880, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "id": "07777777-7777-4777-8777-777777777777",
+      "name": "Respond - Summary",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1200, 300]
+    }
+  ],
+  "connections": {
+    "Webhook - Receive Transcript": {
+      "main": [
+        [
+          {
+            "node": "Groq LLM - Translate & Summarize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq LLM - Translate & Summarize": {
+      "main": [
+        [
+          {
+            "node": "Parse JSON Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse JSON Result": {
+      "main": [
+        [
+          {
+            "node": "Respond - Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": [{ "name": "meeting-ai" }]
+}
